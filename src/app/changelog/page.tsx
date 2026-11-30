@@ -25,8 +25,11 @@ const TYPE_STYLES: Record<ChangelogEntryType, string> = {
 	数据: "bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20",
 }
 
-export default function ChangelogPage() {
-	const changelog = getChangelog()
+export const dynamic = "force-dynamic"
+export const revalidate = 0
+
+export default async function ChangelogPage() {
+	const changelog = await getChangelog()
 	const latest = getLatestEntry(changelog)
 
 	return (

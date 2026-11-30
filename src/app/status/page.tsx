@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { Activity, AlertTriangle, CheckCircle2, HelpCircle, Info, XCircle } from "lucide-react"
 import { SiteShell } from "@/components/SiteShell"
+import { AutoRefresh } from "@/components/status/AutoRefresh"
 import { UptimeBars } from "@/components/status/UptimeBars"
 import { IncidentCalendar, type Incident } from "@/components/status/IncidentCalendar"
 import { collectStatus, type ServiceState } from "@/lib/status"
@@ -87,6 +88,7 @@ export default async function StatusPage() {
 
 	return (
 		<SiteShell current="/status">
+			<AutoRefresh />
 			<div className="max-w-2xl mx-auto">
 				<h1 className="sr-only">服务状态</h1>
 
@@ -178,7 +180,7 @@ export default async function StatusPage() {
 
 				<p className="mt-4 text-[11px] leading-relaxed text-muted-foreground/70">
 					检测在服务端执行，只访问本机回环地址。咪娅项探测网页后台，未登录时 401/403 也算存活；QQ 账号是否在线请登录后台查看。
-					本页不记录逐请求日志，可用率来自每 5 分钟一次的采样。
+					本页不记录逐请求日志，可用率来自每 5 分钟一次的采样；页面每 60 秒自动刷新。
 				</p>
 			</div>
 		</SiteShell>
