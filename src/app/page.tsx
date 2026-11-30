@@ -12,8 +12,10 @@ export const metadata: Metadata = {
 	alternates: { canonical: "https://shichiya.cn" },
 }
 
-export default function HomePage() {
-	const latest = getLatestEntry(getChangelog())
+export const dynamic = "force-dynamic"
+
+export default async function HomePage() {
+	const latest = getLatestEntry(await getChangelog())
 
 	return (
 		<div className="relative min-h-screen flex items-end justify-center pb-12 md:pb-16 overflow-hidden">
