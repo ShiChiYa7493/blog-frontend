@@ -32,7 +32,7 @@ const SERVICE_META: Record<string, { name: string; description: string; home?: s
 	"blog-api": { name: "博客接口", description: "文章、分类、标签与 RSS 的后端" },
 	arsenal: { name: "ARSENAL 目录接口", description: "配卡页使用的武器 / MOD 目录与规则版本", home: "/warframe/arsenal/" },
 	data: { name: "游戏数据服务", description: "版本化游戏数据与实时接口的数据源" },
-	miya: { name: "咪娅机器人", description: "QQ 机器人与网页后台" },
+	miya: { name: "咪娅后台", description: "QQ 机器人的网页后台（QQ 在线状态需登录后台查看）" },
 }
 
 const STATE_ICON: Record<ServiceState, typeof CheckCircle2> = {
@@ -152,6 +152,7 @@ export default async function StatusPage() {
 											{service.availability === null ? "—" : `${service.availability.toFixed(2)}%`} 可用性
 										</span>
 									</div>
+									<p className="ml-6 mt-0.5 text-[11px] text-muted-foreground/80 truncate">{live?.detail || meta.description}</p>
 									<UptimeBars days={service.days} label={meta.name} />
 								</li>
 							)
@@ -176,7 +177,7 @@ export default async function StatusPage() {
 				</section>
 
 				<p className="mt-4 text-[11px] leading-relaxed text-muted-foreground/70">
-					检测在服务端执行，只访问本机回环地址。咪娅后台需要登录，检测到 401/403 同样说明服务在运行。
+					检测在服务端执行，只访问本机回环地址。咪娅项探测网页后台，未登录时 401/403 也算存活；QQ 账号是否在线请登录后台查看。
 					本页不记录逐请求日志，可用率来自每 5 分钟一次的采样。
 				</p>
 			</div>

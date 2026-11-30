@@ -188,8 +188,8 @@ async function checkBotAdmin(): Promise<ServiceStatus> {
 	const result = await probe(`${base}/warframe/bot/api/state`)
 	const entry: ServiceStatus = {
 		id: "miya",
-		name: "咪娅机器人",
-		description: "QQ 机器人与网页后台",
+		name: "咪娅后台",
+		description: "QQ 机器人的网页后台（QQ 在线状态需登录后台查看）",
 		state: "down",
 	}
 	if (!result) return entry
