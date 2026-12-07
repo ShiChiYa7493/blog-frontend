@@ -7,7 +7,9 @@
  * the page.
  */
 
-const TIMEOUT_MS = Number(process.env.STATUS_PROBE_TIMEOUT_MS ?? 1500)
+// arsenal /api/version 正常约 0.6s；1.5s 在并发探测 + GC 时偶发超时，
+// 会把整页误报成「部分服务异常」。放宽到 3s，仍能兜住真正挂起的服务。
+const TIMEOUT_MS = Number(process.env.STATUS_PROBE_TIMEOUT_MS ?? 3000)
 
 export type ServiceState = "up" | "degraded" | "down" | "unknown"
 

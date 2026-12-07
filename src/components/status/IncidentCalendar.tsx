@@ -53,7 +53,11 @@ function statusLabel(value: string): string {
  * the route and jumps the page back to the top.
  */
 export function IncidentCalendar({ incidents }: { incidents: Incident[] }) {
-	const [month, setMonth] = useState(currentMonth())
+	const current = currentMonth()
+	// 默认定位到最近一条事件所在的月份；否则打开页面时会停在"本月无事件"，
+	// 让历史事件看起来像不存在。
+	const latestMonth = incidents.length > 0 ? monthOf(incidents[0].date) : null
+	const [month, setMonth] = useState(() => latestMonth ?? current)
 	const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
 	const cells = buildCalendar(month)
 	const monthIncidents = incidents.filter((incident) => monthOf(incident.date) === month)
@@ -64,6 +68,15 @@ export function IncidentCalendar({ incidents }: { incidents: Incident[] }) {
 			<header className="flex items-center justify-between px-5 py-3 border-b border-border/60">
 				<h2 className="text-sm font-semibold">事件日历</h2>
 				<div className="flex items-center gap-1 text-xs text-muted-foreground">
+					{month !== current && (
+						<button
+							type="button"
+							onClick={() => setMonth(current)}
+							className="rounded px-1.5 py-0.5 hover:bg-muted transition-colors"
+						>
+							本月
+						</button>
+					)}
 					<button
 						type="button"
 						onClick={() => setMonth((value) => shiftMonth(value, -1))}
@@ -118,7 +131,18 @@ export function IncidentCalendar({ incidents }: { incidents: Incident[] }) {
 
 				<div className="mt-4 space-y-2">
 					{monthIncidents.length === 0 ? (
-						<p className="text-xs text-muted-foreground">本月无已记录的事件。</p>
+						<p className="text-xs text-muted-foreground">
+							本月无已记录的事件。
+							{latestMonth && latestMonth !== month && (
+								<button
+									type="button"
+									onClick={() => setMonth(latestMonth)}
+									className="ml-2 underline underline-offset-2 hover:text-foreground transition-colors"
+								>
+									查看最近事件（{monthLabel(latestMonth)}）
+								</button>
+							)}
+						</p>
 					) : (
 						monthIncidents.map((incident) => (
 							<div key={`${incident.date}-${incident.title}`} className="rounded-lg border border-border/60 px-3 py-2">

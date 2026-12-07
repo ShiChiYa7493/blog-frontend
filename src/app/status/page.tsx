@@ -85,6 +85,7 @@ export default async function StatusPage() {
 	const [snapshot, report] = await Promise.all([collectStatus(), buildUptimeReport(90)])
 	const banner = BANNER[snapshot.overall] ?? BANNER.unknown
 	const BannerIcon = banner.icon
+	const issues = snapshot.services.filter((service) => service.state !== "up")
 
 	return (
 		<SiteShell current="/status">
@@ -111,6 +112,14 @@ export default async function StatusPage() {
 						<span className="font-medium">{banner.title}</span>
 					</div>
 					<p className="text-sm text-muted-foreground mt-1">{banner.body}</p>
+					{issues.length > 0 && (
+						<p className="text-sm text-foreground/80 mt-1">
+							异常项：
+							{issues
+								.map((service) => `${SERVICE_META[service.id]?.name ?? service.name}（${STATE_LABEL[service.state]}）`)
+								.join("、")}
+						</p>
+					)}
 					<p className="text-[11px] text-muted-foreground/70 mt-2">
 						检测于{" "}
 						{new Intl.DateTimeFormat("zh-CN", {
