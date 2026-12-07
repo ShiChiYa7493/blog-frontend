@@ -4,7 +4,7 @@ import { Activity, AlertTriangle, CheckCircle2, HelpCircle, Info, XCircle } from
 import { SiteShell } from "@/components/SiteShell"
 import { AutoRefresh } from "@/components/status/AutoRefresh"
 import { UptimeBars } from "@/components/status/UptimeBars"
-import { IncidentCalendar, type Incident } from "@/components/status/IncidentCalendar"
+import { IncidentCalendar, type DayStatus, type Incident } from "@/components/status/IncidentCalendar"
 import { collectStatus, type ServiceState } from "@/lib/status"
 import { buildUptimeReport } from "@/lib/status-history"
 import incidentsFile from "@/content/incidents.json"
@@ -87,6 +87,39 @@ export default async function StatusPage() {
 	const BannerIcon = banner.icon
 	const issues = snapshot.services.filter((service) => service.state !== "up")
 
+	const dayStatus: Record<string, DayStatus> = {}
+	const rank: Record<ServiceState, number> = { up: 0, unknown: 1, degraded: 2, down: 3 }
+	for (const service of report.services) {
+		const name = SERVICE_META[service.id]?.name ?? service.id
+		for (const day of service.days) {
+			if (day.state === "none") continue
+			const entry: DayStatus = dayStatus[day.date] ?? { state: "up", services: [] }
+			entry.services.push({ name, state: day.state })
+			if (rank[day.state] > rank[entry.state]) entry.state = day.state
+			dayStatus[day.date] = entry
+		}
+	}
+
+	// 状态历史里的红色/黄色日期也要进入日历；否则会出现"状态有异常、日历无事件"。
+	const manualIncidentDates = new Set(INCIDENTS.map((incident) => incident.date))
+	const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
+	const autoIncidents: Incident[] = Object.entries(dayStatus)
+		.filter(([date, entry]) => !manualIncidentDates.has(date) && (entry.state === "down" || entry.state === "degraded"))
+		.map(([date, entry]) => {
+			const abnormal = entry.services.filter((service) => service.state !== "up")
+			return {
+				date,
+				service: abnormal.map((service) => service.name).join("、"),
+				level: entry.state === "down" ? ("major" as const) : ("minor" as const),
+				status: date === todayKey ? "ongoing" : "resolved",
+				title: entry.state === "down" ? "服务不可用（自动记录）" : "服务降级（自动记录）",
+				auto: true,
+				summary: `${abnormal.map((service) => `${service.name}（${STATE_LABEL[service.state]}）`).join("、")} 在当日采样中出现${entry.state === "down" ? "不可用" : "降级"}；按每 5 分钟探测自动生成，无人工事件记录。`,
+			}
+		})
+	const calendarIncidents = [...INCIDENTS, ...autoIncidents].sort((a, b) => (a.date < b.date ? 1 : -1))
+	const incidentByDate = Object.fromEntries(calendarIncidents.map((incident) => [incident.date, { title: incident.title, summary: incident.summary, status: incident.status }]))
+
 	return (
 		<SiteShell current="/status">
 			<AutoRefresh />
@@ -134,7 +167,7 @@ export default async function StatusPage() {
 					</p>
 				</section>
 
-				<section className="mt-4 rounded-xl border border-border/70 bg-card/60 overflow-hidden">
+				<section className="mt-4 rounded-xl border border-border/70 bg-card/60 overflow-visible">
 					<header className="flex items-center justify-between px-5 py-3 border-b border-border/60">
 						<h2 className="text-sm font-semibold">系统状态</h2>
 						<span className="text-xs text-muted-foreground">
@@ -164,7 +197,7 @@ export default async function StatusPage() {
 										</span>
 									</div>
 									<p className="ml-6 mt-0.5 text-[11px] text-muted-foreground/80 truncate">{live?.detail || meta.description}</p>
-									<UptimeBars days={service.days} label={meta.name} />
+									<UptimeBars days={service.days} label={meta.name} incidents={incidentByDate} />
 								</li>
 							)
 						})}
@@ -183,8 +216,8 @@ export default async function StatusPage() {
 					</p>
 				</section>
 
-				<section className="mt-4 rounded-xl border border-border/70 bg-card/60 overflow-hidden">
-					<IncidentCalendar incidents={INCIDENTS} />
+				<section className="mt-4 rounded-xl border border-border/70 bg-card/60 overflow-visible">
+					<IncidentCalendar incidents={calendarIncidents} dayStatus={dayStatus} />
 				</section>
 
 				<p className="mt-4 text-[11px] leading-relaxed text-muted-foreground/70">

@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
+import type { ServiceState } from "@/lib/status"
 
 export type Incident = {
 	date: string
@@ -10,6 +11,20 @@ export type Incident = {
 	status: string
 	title: string
 	summary: string
+	/** 由状态采样自动生成，而非 incidents.json 的人工记录。 */
+	auto?: boolean
+}
+
+export type DayStatus = {
+	state: ServiceState
+	services: { name: string; state: ServiceState }[]
+}
+
+const STATE_LABEL: Record<ServiceState, string> = {
+	up: "正常",
+	degraded: "降级",
+	down: "不可用",
+	unknown: "未知",
 }
 
 function monthOf(date: string): string {
@@ -48,20 +63,42 @@ function statusLabel(value: string): string {
 	return value === "resolved" ? "已解决" : value === "ongoing" ? "处理中" : value
 }
 
+function toneOf(status: DayStatus | undefined, incident: Incident | undefined): "down" | "degraded" | null {
+	if (status?.state === "down") return "down"
+	if (status?.state === "degraded") return "degraded"
+	if (incident) return incident.level === "major" ? "down" : "degraded"
+	return null
+}
+
 /**
  * Month switching is local state on purpose: navigating with a Link re-renders
  * the route and jumps the page back to the top.
  */
-export function IncidentCalendar({ incidents }: { incidents: Incident[] }) {
+export function IncidentCalendar({ incidents, dayStatus }: { incidents: Incident[]; dayStatus?: Record<string, DayStatus> }) {
 	const current = currentMonth()
-	// 默认定位到最近一条事件所在的月份；否则打开页面时会停在"本月无事件"，
-	// 让历史事件看起来像不存在。
-	const latestMonth = incidents.length > 0 ? monthOf(incidents[0].date) : null
-	const [month, setMonth] = useState(() => latestMonth ?? current)
+	// 默认停在最近一条人工事件所在月份，保留编辑过的历史内容；
+	// 自动记录的异常日通过下方提示跳转，避免把人工事件挤出视野。
+	const manualIncidents = incidents.filter((incident) => !incident.auto)
+	const latestMonth = manualIncidents.length > 0 ? monthOf(manualIncidents[0].date) : null
+	const firstAuto = incidents.find((incident) => incident.auto)
+	const latestAutoMonth = firstAuto ? monthOf(firstAuto.date) : null
+	const [month, setMonth] = useState(() => latestMonth ?? latestAutoMonth ?? current)
+	const [activeDate, setActiveDate] = useState<string | null>(null)
 	const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
 	const cells = buildCalendar(month)
 	const monthIncidents = incidents.filter((incident) => monthOf(incident.date) === month)
 	const byDate = new Map(monthIncidents.map((incident) => [incident.date, incident]))
+
+	function tooltip(date: string): string {
+		const status = dayStatus?.[date]
+		const incident = byDate.get(date)
+		const abnormal = status?.services.filter((service) => service.state !== "up") ?? []
+		const lines = [date, `当日状态：${status ? STATE_LABEL[status.state] : "无采样记录"}`]
+		if (abnormal.length > 0) lines.push(`异常服务：${abnormal.map((service) => `${service.name}（${STATE_LABEL[service.state]}）`).join("、")}`)
+		if (incident) lines.push(`事件：${incident.title}（${incident.level === "major" ? "重大" : "一般"}，${statusLabel(incident.status)}）\n${incident.summary}`)
+		else lines.push("事件：无已记录事件")
+		return lines.join("\n")
+	}
 
 	return (
 		<>
@@ -107,27 +144,71 @@ export function IncidentCalendar({ incidents }: { incidents: Incident[] }) {
 					{cells.map((date, index) => {
 						if (!date) return <span key={`blank-${index}`} />
 						const incident = byDate.get(date)
+						const status = dayStatus?.[date]
+						const tone = toneOf(status, incident)
 						const isToday = date === today
+						const column = index % 7
+						const align = column < 2 ? "left-0" : column > 4 ? "right-0" : "left-1/2 -translate-x-1/2"
 						return (
-							<span key={date} className="flex items-center justify-center">
-								<span
-									title={incident ? incident.title : undefined}
+							<span key={date} className="relative flex items-center justify-center">
+								<button
+									type="button"
+									aria-label={tooltip(date)}
+									onMouseEnter={() => setActiveDate(date)}
+									onMouseLeave={() => setActiveDate((value) => (value === date ? null : value))}
+									onFocus={() => setActiveDate(date)}
+									onBlur={() => setActiveDate((value) => (value === date ? null : value))}
 									className={[
 										"flex h-7 w-7 items-center justify-center rounded-full tabular-nums transition-colors",
-										incident
-											? incident.level === "major"
-												? "border border-rose-500/50 text-rose-600 dark:text-rose-400"
-												: "border border-amber-500/50 text-amber-600 dark:text-amber-400"
-											: "text-muted-foreground",
-										isToday && !incident ? "bg-primary/10 text-foreground font-medium" : "",
+										tone === "down"
+											? "border border-rose-500/50 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+											: tone === "degraded"
+												? "border border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+												: "text-muted-foreground",
+										isToday && !tone ? "bg-primary/10 text-foreground font-medium" : "",
 									].join(" ")}
 								>
 									{Number(date.slice(8))}
-								</span>
+								</button>
+								{activeDate === date && (
+									<div
+										className={`pointer-events-none absolute bottom-full z-30 mb-2 w-64 rounded-lg border border-border bg-popover p-2.5 text-left text-[11px] leading-relaxed text-popover-foreground shadow-lg ${align}`}
+									>
+										<div className="flex items-center justify-between gap-2">
+											<span className="tabular-nums">{date}</span>
+											<span className="rounded-full bg-muted px-1.5 py-0.5">{status ? STATE_LABEL[status.state] : "无采样"}</span>
+										</div>
+										{status && status.services.some((service) => service.state !== "up") && (
+											<p className="mt-1 text-muted-foreground">
+												{status.services
+													.filter((service) => service.state !== "up")
+													.map((service) => `${service.name}（${STATE_LABEL[service.state]}）`)
+													.join("、")}
+											</p>
+										)}
+										<div className="mt-1.5 border-t border-border/60 pt-1.5">
+											{incident ? (
+												<>
+													<p className="font-medium">{incident.title}</p>
+													<p className="mt-0.5 text-muted-foreground">
+														{incident.level === "major" ? "重大" : "一般"} · {statusLabel(incident.status)}
+													</p>
+													<p className="mt-1 text-muted-foreground">{incident.summary}</p>
+												</>
+											) : (
+												<p className="text-muted-foreground">当天无已记录的事件。</p>
+											)}
+										</div>
+									</div>
+								)}
 							</span>
 						)
 					})}
 				</div>
+
+				<p className="mt-3 text-[11px] text-muted-foreground/80">
+					悬停日期查看当日状态与事件详情。红色表示不可用或重大事件，黄色表示降级或一般事件。
+				</p>
 
 				<div className="mt-4 space-y-2">
 					{monthIncidents.length === 0 ? (
@@ -157,6 +238,24 @@ export function IncidentCalendar({ incidents }: { incidents: Incident[] }) {
 						))
 					)}
 				</div>
+
+				{(() => {
+					const otherAuto = incidents.filter((incident) => incident.auto && monthOf(incident.date) !== month)
+					if (otherAuto.length === 0) return null
+					const latest = otherAuto[0]
+					return (
+						<p className="mt-3 text-[11px] text-muted-foreground">
+							状态记录中另有 {otherAuto.length} 天异常（{otherAuto.map((incident) => incident.date).join("、")}）。
+							<button
+								type="button"
+								onClick={() => setMonth(monthOf(latest.date))}
+								className="ml-2 underline underline-offset-2 hover:text-foreground transition-colors"
+							>
+								查看 {monthLabel(monthOf(latest.date))}
+							</button>
+						</p>
+					)
+				})()}
 			</div>
 		</>
 	)
